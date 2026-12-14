@@ -13,16 +13,24 @@ from typing import Any, Sequence
 import torch
 
 
-def ensure_task_vectors_on_path() -> Path | None:
+def ensure_task_vectors_on_path(
+    search_roots: Sequence[str | os.PathLike[str]] | None = None,
+) -> Path | None:
     """Add the cloned ``task_vectors`` directory to ``sys.path`` if present.
 
     Upstream ``mlfoundations/task_vectors`` uses internal ``from src...`` imports,
-    so ``<repo_root>/task_vectors`` must be on ``sys.path`` for those imports to resolve.
+    so ``<root>/task_vectors`` must be on ``sys.path`` for those imports to resolve.
+    By default, checks ``Path.cwd()`` first and then the repository root.
     """
-    repo_root = Path(__file__).resolve().parent.parent
-    candidates = [repo_root / "task_vectors", Path.cwd() / "task_vectors"]
+    if search_roots is None:
+        repo_root = Path(__file__).resolve().parent.parent
+        roots = [Path.cwd(), repo_root]
+    else:
+        roots = [Path(root) for root in search_roots]
+
     found: Path | None = None
-    for candidate in candidates:
+    for root in roots:
+        candidate = root / "task_vectors"
         if candidate.is_dir():
             found = candidate
             for path_entry in (str(candidate), str(candidate.parent)):

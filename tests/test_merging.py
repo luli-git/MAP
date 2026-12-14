@@ -104,11 +104,19 @@ class TestMerging(unittest.TestCase):
             orig_cwd = os.getcwd()
             orig_path = list(sys.path)
             try:
+                # Explicit search_roots isolates discovery from repo root
+                found_explicit = ensure_task_vectors_on_path(search_roots=[tmpdir])
+                self.assertIsNotNone(found_explicit)
+                self.assertEqual(found_explicit.resolve(), tv_dir.resolve())
+                self.assertIn(str(found_explicit), sys.path)
+
+                # Default order checks cwd before repo_root
+                sys.path[:] = orig_path
                 os.chdir(tmpdir)
-                found = ensure_task_vectors_on_path()
-                self.assertIsNotNone(found)
-                self.assertEqual(found.resolve(), tv_dir.resolve())
-                self.assertIn(str(found), sys.path)
+                found_cwd = ensure_task_vectors_on_path()
+                self.assertIsNotNone(found_cwd)
+                self.assertEqual(found_cwd.resolve(), tv_dir.resolve())
+                self.assertIn(str(found_cwd), sys.path)
             finally:
                 os.chdir(orig_cwd)
                 sys.path[:] = orig_path
