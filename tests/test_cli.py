@@ -17,8 +17,9 @@ class TestCLI(unittest.TestCase):
         self.assertIsNotNone(args.exp_id)
         self.assertIn(args.device, {"cpu", "cuda"})
         self.assertEqual(args.bayes_iter, 3)
-        self.assertEqual(args.bayes_initial_pts, 15)
+        self.assertIsNone(args.bayes_initial_pts)
         self.assertEqual(args.bayes_update_pts, 10)
+        self.assertIsNone(args.single_task_accuracy)
 
     def test_method_and_points_aliases(self) -> None:
         args = parse_arguments(
@@ -42,6 +43,10 @@ class TestCLI(unittest.TestCase):
     def test_invalid_method_exits(self) -> None:
         with self.assertRaises(SystemExit):
             parse_arguments(["--method", "unknown"])
+
+    def test_single_task_accuracy_flag(self) -> None:
+        args = parse_arguments(["--single-task-accuracy", "configs/my_acc.yaml"])
+        self.assertEqual(args.single_task_accuracy, "configs/my_acc.yaml")
 
     def test_single_load_collapses_to_string(self) -> None:
         args = parse_arguments(["--load", "/tmp/model.pt"])

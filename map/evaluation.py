@@ -12,11 +12,16 @@ import torch
 import torch.nn as nn
 import tqdm
 
-from map.merging import get_merged_model, get_merged_model_from_vectors
+from map.merging import (
+    ensure_task_vectors_on_path,
+    get_merged_model,
+    get_merged_model_from_vectors,
+)
 from map.utils import read_config
 
 
 def _import_task_vectors_eval_deps():
+    tv_dir = ensure_task_vectors_on_path()
     try:
         from task_vectors.src import utils as tv_utils
         from task_vectors.src.datasets.common import (
@@ -27,10 +32,15 @@ def _import_task_vectors_eval_deps():
         from task_vectors.src.heads import get_classification_head
         from task_vectors.src.modeling import ImageClassifier
     except ImportError as exc:
+        if tv_dir is None or exc.name == "task_vectors":
+            raise ImportError(
+                "The `task_vectors` repository is required for zero-shot evaluation. "
+                "Clone it into the project root with: "
+                "`git clone https://github.com/mlfoundations/task_vectors` "
+                f"(original error: {exc})"
+            ) from exc
         raise ImportError(
-            "The `task_vectors` repository is required for zero-shot evaluation. "
-            "Clone it into the project root with: "
-            "`git clone https://github.com/mlfoundations/task_vectors`"
+            f"Failed to import evaluation dependencies from `{tv_dir}`: {exc}"
         ) from exc
     return (
         tv_utils,

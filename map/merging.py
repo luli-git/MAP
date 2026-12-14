@@ -2,23 +2,68 @@
 
 from __future__ import annotations
 
+import functools
+import operator
 import os
+import sys
 from copy import deepcopy
+from pathlib import Path
 from typing import Any, Sequence
 
 import torch
 
 
+def ensure_task_vectors_on_path() -> Path | None:
+    """Add the cloned ``task_vectors`` directory to ``sys.path`` if present.
+
+    Upstream ``mlfoundations/task_vectors`` uses internal ``from src...`` imports,
+    so ``<repo_root>/task_vectors`` must be on ``sys.path`` for those imports to resolve.
+    """
+    repo_root = Path(__file__).resolve().parent.parent
+    candidates = [repo_root / "task_vectors", Path.cwd() / "task_vectors"]
+    found: Path | None = None
+    for candidate in candidates:
+        if candidate.is_dir():
+            found = candidate
+            for path_entry in (str(candidate), str(candidate.parent)):
+                if path_entry not in sys.path:
+                    sys.path.insert(0, path_entry)
+            break
+    return found
+
+
 def _import_task_vector():
+    tv_dir = ensure_task_vectors_on_path()
     try:
         from task_vectors.src.task_vectors import TaskVector
     except ImportError as exc:
+        if tv_dir is None or exc.name == "task_vectors":
+            raise ImportError(
+                "The `task_vectors` repository is required for model merging. "
+                "Clone it into the project root with: "
+                "`git clone https://github.com/mlfoundations/task_vectors` "
+                f"(original error: {exc})"
+            ) from exc
         raise ImportError(
-            "The `task_vectors` repository is required for model merging. "
-            "Clone it into the project root with: "
-            "`git clone https://github.com/mlfoundations/task_vectors`"
+            f"Failed to import `TaskVector` from `{tv_dir}`: {exc}"
         ) from exc
     return TaskVector
+
+
+def scale_task_vector(task_vector: Any, scale: float, task_vector_cls: Any = None) -> Any:
+    """Return a new ``TaskVector`` with every tensor in ``.vector`` scaled by ``scale``."""
+    cls = task_vector_cls if task_vector_cls is not None else type(task_vector)
+    scaled_dict = {
+        key: value * float(scale) for key, value in task_vector.vector.items()
+    }
+    return cls(vector=scaled_dict)
+
+
+def sum_task_vectors(task_vectors: Sequence[Any]) -> Any:
+    """Sum a non-empty sequence of ``TaskVector`` objects."""
+    if not task_vectors:
+        raise ValueError("task_vectors must be a non-empty sequence.")
+    return functools.reduce(operator.add, task_vectors)
 
 
 def tv_merge_to_pretrain(
@@ -60,10 +105,10 @@ def get_merged_model_from_vectors(
     """
     TaskVector = _import_task_vector()
     task_vectors = [
-        TaskVector(vector=vector).scale(scale)
+        scale_task_vector(TaskVector(vector=vector), scale, task_vector_cls=TaskVector)
         for vector, scale in zip(vectors, scaling)
     ]
-    task_vector_sum = sum(task_vectors)
+    task_vector_sum = sum_task_vectors(task_vectors)
     image_encoder = tv_merge_to_pretrain(
         deepcopy(pretrained_model), task_vector_sum.vector, scaling_coef=1.0
     )
@@ -90,10 +135,12 @@ def get_merged_model(
     """
     TaskVector = _import_task_vector()
     task_vectors = [
-        TaskVector(pretrained_checkpoint, ft).scale(scale)
+        scale_task_vector(
+            TaskVector(pretrained_checkpoint, ft), scale, task_vector_cls=TaskVector
+        )
         for ft, scale in zip(finetuned_checkpoints, scaling)
     ]
-    task_vector_sum = sum(task_vectors)
+    task_vector_sum = sum_task_vectors(task_vectors)
     image_encoder = task_vector_sum.apply_to(pretrained_checkpoint, scaling_coef=1.0)
     if save_merged_model_dir:
         os.makedirs(save_merged_model_dir, exist_ok=True)

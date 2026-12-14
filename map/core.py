@@ -251,6 +251,7 @@ def fit_quadratic_functions(
     scaling_coefficients_results: dict[str, dict[str, Any]] | None = None,
     dimension: int | None = None,
     single_dimension: bool = False,
+    save_params: bool = True,
 ) -> tuple[list[list[float]], bool]:
     """Fit one quadratic surrogate per task from evaluated scaling results."""
     names = "_".join(config.zeroshot_merge_models)
@@ -291,7 +292,7 @@ def fit_quadratic_functions(
             print(f"An unexpected error occurred in processing {label}: {exc}")
             error_encountered = True
 
-    if not error_encountered and getattr(config, "results_path", None):
+    if save_params and not error_encountered and getattr(config, "results_path", None):
         output_dir = os.path.join(config.results_path, config.exp_id)
         os.makedirs(output_dir, exist_ok=True)
         with open(

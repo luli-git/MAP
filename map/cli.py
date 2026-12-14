@@ -174,6 +174,16 @@ def parse_arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default="configs/example_preference.yaml",
         help="Path to a YAML/JSON preference weights file for nested merging.",
     )
+    nested_group.add_argument(
+        "--single-task-accuracy",
+        type=str,
+        default=None,
+        help=(
+            "Optional path to a YAML/JSON mapping of task names to single-task "
+            "validation accuracies (used to choose merge order in nested MAP; "
+            "overrides built-in defaults for the 8 standard ViT-B-32 datasets)."
+        ),
+    )
 
     # Bayesian MAP options
     bayes_group = parser.add_argument_group("Bayesian MAP options")
@@ -192,8 +202,11 @@ def parse_arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     bayes_group.add_argument(
         "--bayes-initial-pts",
         type=int,
-        default=15,
-        help="Number of initial points sampled before Bayesian updates.",
+        default=None,
+        help=(
+            "Number of initial points sampled before Bayesian updates "
+            "(defaults to max(15, (d + 1) * (d + 2) // 2 + 1))."
+        ),
     )
 
     parsed_args = parser.parse_args(argv)

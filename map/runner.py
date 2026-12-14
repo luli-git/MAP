@@ -136,23 +136,32 @@ class MAPRunner:
         if r_dist_info is None:
             r_dist_info = {"min": 0.2, "max": 0.8}
 
+        dimension = len(cfg.zeroshot_merge_models)
+        min_required_pts = (dimension + 1) * (dimension + 2) // 2
+
         if sampling_schedule is None:
-            if (
-                cfg.bayes_initial_pts is None
-                or cfg.bayes_update_pts is None
-                or cfg.bayes_iter is None
-            ):
+            if cfg.bayes_update_pts is None or cfg.bayes_iter is None:
                 raise ValueError(
-                    "Provide sampling_schedule or set --bayes-initial-pts, "
-                    "--bayes-update-pts, and --bayes-iter."
+                    "Provide sampling_schedule or set --bayes-update-pts and --bayes-iter."
                 )
-            sampling_schedule = [cfg.bayes_initial_pts] + [cfg.bayes_update_pts] * max(
+            initial_pts = (
+                cfg.bayes_initial_pts
+                if cfg.bayes_initial_pts is not None
+                else max(15, min_required_pts + 1)
+            )
+            sampling_schedule = [initial_pts] + [cfg.bayes_update_pts] * max(
                 0, cfg.bayes_iter - 1
+            )
+
+        if not sampling_schedule or sampling_schedule[0] < min_required_pts:
+            raise ValueError(
+                f"Initial Bayesian sample count ({sampling_schedule[0] if sampling_schedule else 0}) "
+                f"must be at least {min_required_pts} to fit a {dimension}D quadratic surrogate "
+                f"(pass --bayes-initial-pts >= {min_required_pts})."
             )
 
         TaskVector = _import_task_vector()
         with torch.no_grad():
-            dimension = len(cfg.zeroshot_merge_models)
             init_scalings = get_scalings(
                 dimension=dimension,
                 total_points=sampling_schedule[0],
@@ -167,7 +176,9 @@ class MAPRunner:
                 TaskVector(cfg.pretrained_checkpoint, ft).vector
                 for ft in finetuned_checkpoints
             ]
-            pretrained_model = torch.load(cfg.pretrained_checkpoint)
+            pretrained_model = torch.load(
+                cfg.pretrained_checkpoint, weights_only=False
+            )
             activation = choose_activation(cfg.metric_type)
             sampled_n_bins = get_sample_n_bins(dimension)
             final_params: list[list[float]] = []
@@ -195,6 +206,7 @@ class MAPRunner:
                         scaling_coefficients_results=scaling_coefficients_results,
                         dimension=dimension,
                         single_dimension=True,
+                        save_params=False,
                     )
                     if error_encountered or not params:
                         raise RuntimeError(
@@ -236,12 +248,24 @@ class MAPRunner:
                     scaling_coefficients_results=scaling_coefficients_results,
                     dimension=dimension,
                     single_dimension=True,
+                    save_params=False,
                 )
                 if error_encountered or not params:
                     raise RuntimeError(
                         f"Error fitting final quadratic function for {eval_dataset}."
                     )
                 final_params.append(params[0])
+
+            if cfg.results_path:
+                names = "_".join(cfg.zeroshot_merge_models)
+                output_dir = os.path.join(cfg.results_path, cfg.exp_id)
+                os.makedirs(output_dir, exist_ok=True)
+                with open(
+                    os.path.join(output_dir, f"{names}_params.json"),
+                    "w",
+                    encoding="utf-8",
+                ) as file:
+                    json.dump(final_params, file, indent=4)
 
             res = find_pareto_front(
                 final_params, higher=self.higherbetter, activation=activation, ngen=25
@@ -273,6 +297,13 @@ class MAPRunner:
         )
 
         all_datasets = list(cfg.zeroshot_merge_models)
+        missing_accuracies = [ds for ds in all_datasets if ds not in working_accuracy]
+        if missing_accuracies:
+            raise KeyError(
+                f"Missing single-task validation accuracy for dataset(s): {missing_accuracies}. "
+                "Provide a YAML/JSON mapping via --single-task-accuracy <path>."
+            )
+
         merge_dict: dict[str, list[str]] = {ds: [ds] for ds in all_datasets}
         preferences = read_config(cfg.preference)
         activation = choose_activation(cfg.metric_type)
@@ -380,7 +411,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     if method == "map":
         runner.run_MAP(args=args)
     elif method == "nested":
-        runner.run_MAP_nested(DEFAULT_SINGLE_TASK_ACCURACY, args=args)
+        accuracy_dict = dict(DEFAULT_SINGLE_TASK_ACCURACY)
+        if getattr(args, "single_task_accuracy", None):
+            accuracy_dict.update(read_config(args.single_task_accuracy))
+        runner.run_MAP_nested(accuracy_dict, args=args)
     elif method == "bayesian":
         runner.run_MAP_Bayesian(args=args)
     else:

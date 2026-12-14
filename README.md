@@ -116,10 +116,11 @@ MNISTVal: 8
 
 ### Nested Merging Options (`--method nested`)
 * `--preference`: Path to a YAML/JSON preference weights file (default: `configs/example_preference.yaml`).
+* `--single-task-accuracy`: Optional path to a YAML/JSON file mapping custom task names to single-task validation accuracies (used to determine pairwise merge order; overrides the built-in ViT-B-32 defaults).
 
 ### Bayesian MAP Options (`--method bayesian`)
 * `--bayes-iter`: Total number of Bayesian MAP stages (default: `3`).
-* `--bayes-initial-pts`: Number of initial points sampled before Bayesian updates (default: `15`).
+* `--bayes-initial-pts`: Number of initial points sampled before Bayesian updates (defaults to `max(15, (d + 1) * (d + 2) // 2 + 1)`).
 * `--bayes-update-pts`: Number of new points sampled per Bayesian update iteration (default: `10`).
 
 ### Task Arithmetic / Backbone Options
