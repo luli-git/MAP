@@ -1,0 +1,9 @@
+# Preference weights for 8-task nested MAP merging
+SUN397Val: 1
+CarsVal: 2
+DTDVal: 6
+SVHNVal: 5
+EuroSATVal: 4
+GTSRBVal: 3
+RESISC45Val: 7
+MNISTVal: 8
