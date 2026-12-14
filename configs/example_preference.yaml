@@ -1,0 +1,5 @@
+# Preference weights for 4-task nested MAP merging
+SUN397Val: 0.1
+CarsVal: 0.4
+DTDVal: 0.3
+SVHNVal: 0.2
